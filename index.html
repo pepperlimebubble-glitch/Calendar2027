@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2027 红金点阵年历</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#352f2b;--red:#a12832;--faint:#716860;--edge:#dcd6cf}
+body{margin:0;background:#f2f0ec;color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1200px;min-height:100svh;margin:auto;display:flex;justify-content:center;align-items:center;gap:clamp(42px,6vw,100px);padding:30px}
+figure{margin:0;width:min(60vw,calc((100svh - 64px)*.70665),750px);min-width:370px;box-shadow:0 18px 35px -17px #43312230,0 1px 4px #48372413}
+canvas{width:100%;height:auto;display:block;background:white;cursor:crosshair}
+aside{width:276px;flex:none}
+header{display:flex;align-items:center;gap:9px;font:600 11px/1.3 ui-monospace,monospace;letter-spacing:1.8px;color:var(--red)}
+mark{display:inline-block;background:#b52c35;height:11px;width:11px;border-radius:50%;box-shadow:14px 0 #e78368,28px 0 #edbe60;margin-right:28px}
+h1{margin:12px 0 20px;font-size:32px;letter-spacing:1.2px;line-height:1.25;font-weight:650}
+nav{border-top:1px solid var(--edge)}
+button{color:inherit;cursor:pointer;font:inherit;background:none;appearance:none;border:0;padding:0;transition:background .18s,color .18s}
+button:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+nav button{border-bottom:1px solid var(--edge);display:flex;gap:13px;align-items:center;padding:12px 3px;width:100%;text-align:left;font-weight:500}
+nav button:hover,nav button[aria-pressed=true]{color:var(--red)}
+nav button:after{content:'';margin-left:auto;border-radius:50%;width:10px;height:10px;border:1px solid #b9afa5}
+nav button[aria-pressed=true]:after{border-color:var(--red);background:radial-gradient(circle,var(--red) 45%,transparent 50%)}
+kbd{font:12px/1.4 ui-monospace,monospace;color:var(--faint);min-width:21px;text-align:center;border:1px solid var(--edge);border-radius:4px;background:#ffffff55;padding:1px 4px}
+#desc{font-size:13px;color:var(--faint);margin:14px 0 20px;min-height:42px}
+.readout{display:flex;align-items:baseline;justify-content:space-between;height:42px;gap:6px}
+#date{font-size:19px;font-weight:560;font-variant-numeric:tabular-nums}
+#count{font:12px ui-monospace,monospace;color:var(--faint)}
+#bar{height:3px;background:#dfd9d2;margin-bottom:20px}
+#bar i{display:block;height:100%;width:0;background:var(--red)}
+.actions{display:flex;gap:9px}
+.actions button,#copy{padding:10px 5px;flex:1;border:1px solid #d1c9c0;border-radius:7px;font-size:13px;font-weight:500}
+.actions button:hover,#copy:hover{background:#e6e1db}
+#save{background:var(--ink);color:white;border-color:var(--ink)}
+#save:hover{background:var(--red)}
+#copy{width:100%;margin-top:9px}
+small{display:block;margin-top:13px;font-size:11px;line-height:1.8;color:var(--faint)}
+textarea{width:100%;display:block;font:12px monospace;height:150px}
+[hidden]{display:none!important}
+@media(max-width:760px){
+main{gap:21px;flex-direction:column;padding:18px 16px 30px}
+figure,aside{width:min(100%,470px);min-width:0}
+header,h1{display:none}
+nav{display:flex;justify-content:space-between}
+nav button{gap:5px;font-size:13px;justify-content:center;padding:12px 0}
+nav button:after{display:none}nav button[aria-pressed=true]{border-bottom-color:var(--red)}
+#desc{min-height:0;margin:10px 0 14px}
+}
+@media print{body,main{background:white;margin:0;padding:0}main{display:block}figure{width:100%;box-shadow:none}aside{display:none}@page{size:A4;margin:0}}
+</style>
+<main>
+<figure><canvas aria-label="2027 年历，每行三周，空心圆表示每月第一天。"></canvas></figure>
+<aside>
+<header><mark></mark>2027 / P5.JS</header>
+<h1>点阵年历</h1>
+<nav aria-label="切换效果">
+<button data-mode="0"><kbd>0</kbd>原稿</button>
+<button data-mode="1"><kbd>1</kbd>错位</button>
+<button data-mode="2"><kbd>2</kbd>涟漪</button>
+<button data-mode="3"><kbd>3</kbd>月份</button>
+</nav>
+<p id="desc"></p>
+<div class="readout"><span id="date">2027 年</span><span id="count">365 DAYS</span></div>
+<div id="bar"><i></i></div>
+<div class="actions"><button id="pause">定格</button><button id="save">保存 PNG</button></div>
+<button id="copy">复制 p5.js 代码</button>
+<textarea aria-label="p5.js 源码" readonly hidden></textarea>
+<small>空格键定格或继续，S 保存当前画面。<br>粘贴到 p5.js 编辑器的 sketch.js 即可运行。</small>
+</aside></main>
+<script>
+// 离线预览只实现本作品所用的绘图函数，源文件可直接在 p5.js 运行。
+const canvas = document.querySelector('canvas');
+const drawingContext = canvas.getContext('2d');
+let width, height, density, seed, key, withFill = true, withStroke = false;
+function createCanvas(w,h){width=w;height=h;return {elt:canvas}}
+function pixelDensity(n){density=n;canvas.width=n*width;canvas.height=n*height;drawingContext.scale(n,n)}
+function frameRate(n){interval=1000/n}
+function millis(){return performance.now()}
+function randomSeed(n){seed=n>>>0}
+function random(lo,hi){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return lo+(hi-lo)*seed/4294967296}
+function push(){drawingContext.save()}
+function pop(){drawingContext.restore()}
+function scale(a,b){drawingContext.scale(a,b)}
+function background(n){drawingContext.fillStyle='rgb('+[n,n,n].join(',')+')';drawingContext.fillRect(0,0,width,height)}
+function noStroke(){withStroke=false}
+function noFill(){withFill=false}
+function fill(c){withFill=true;drawingContext.fillStyle=c}
+function stroke(c){withStroke=true;drawingContext.strokeStyle=c}
+function strokeWeight(v){drawingContext.lineWidth=v}
+function ellipse(x,y,w,h){
+  drawingContext.beginPath();drawingContext.ellipse(x,y,w/2,h/2,0,0,Math.PI*2);
+  if(withFill)drawingContext.fill();
+  if(withStroke)drawingContext.stroke();
+}
+function saveCanvas(name,ext){
+  const a=document.createElement('a');a.download=name+'.'+ext;
+  a.href=canvas.toDataURL('image/png');a.click();
+}
+let interval = 1000/30;
+</script>
+<script id="sketch">
+/*
+  2027 红金点阵年历  |  p5.js 全局模式
+  整份复制到 sketch.js 即可。无需另传 SVG、字体或音频。
+  0 原稿   1 错位   2 涟漪   3 月份   R 换方向   空格定格/继续   S 保存
+  网格与双层作图思路参考 Generative Gestaltung, P_2_1_2_02
+  B. Groß, H. Bohnacker, J. Laub, C. Lazzeroni 等，2018，Apache 2.0
+  http://www.apache.org/licenses/LICENSE-2.0
+  本版按所附 SVG 重写日期布局、色彩、交互与导出逻辑。
+*/
+
+// 先试着改这三个数，再按运行，观察变化。
+const reach = 108;        // 鼠标影响范围
+const drift = 13;         // 外圆最多偏移多少
+const waveSpeed = 185;    // 波纹每秒走多远
+
+let mode = 1;
+let actRandomSeed = 27;
+let frozen = false;
+let dots = [];
+let waves = [];
+let pointer = null;
+let currentDay = null;
+let lastWave = -1000;
+let needPaint = true;
+let lastTime = 0;
+const weekday = ['SU','MO','TU','WE','TH','FR','SA'];
+const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const titlePaths = {};
+
+function setup() {
+  const paper = createCanvas(595, 842);
+  pixelDensity(3);
+  frameRate(30);
+  noStroke();
+
+  // 2027 年元旦是周五。周日排第 0 列，所以开头要留出 5 格。
+  const first = new Date(2027, 0, 1).getDay();
+  let index = 0;
+  for (let gridY = 0; gridY < 18; gridY++) {
+    for (let gridX = 0; gridX < 21; gridX++) {
+      const n = gridY * 21 + gridX - first;
+      if (n < 0 || n >= 365) continue;  // 跳过年初、年末的空白格
+      const date = new Date(2027, 0, n + 1);
+      const m = date.getMonth();
+      const day = date.getDate();
+      const [r, alpha, inner = 0] = monthDots[m][day - 1];
+      dots.push({
+        x: columnX[gridX], y: rowY[gridY], m, day, week: gridX % 7,
+        r, alpha, inner, index, dx: 0, dy: 0, size: 1, light: 1, core: 0
+      });
+      index++;
+    }
+  }
+  setDirections();
+  for (const ch of Object.keys(outlines)) {
+    if (ch !== ' ') titlePaths[ch] = new Path2D(outlines[ch][1]);
+  }
+
+  // 将网页上的鼠标或触摸位置换算为原图坐标。画布缩放后仍指向同一天。
+  const canvas = paper.elt;
+  canvas.style.touchAction = 'none';
+  canvas.style.maxWidth = '100%';
+  canvas.style.height = 'auto';
+  function track(event) {
+    if (frozen) return;
+    const box = canvas.getBoundingClientRect();
+    const x = (event.clientX - box.left) / box.width * 595.28;
+    const y = (event.clientY - box.top) / box.height * 841.89;
+    movePointer(x, y);
+  }
+  canvas.addEventListener('pointermove', track);
+  canvas.addEventListener('pointerdown', track);
+  canvas.addEventListener('pointerleave', clearPointer);
+  canvas.addEventListener('pointercancel', clearPointer);
+  canvas.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') clearPointer(); });
+}
+
+function setDirections() {
+  // 同一颗点的随机方向不会每帧改变，否则画面会抖动。
+  randomSeed(actRandomSeed);
+  for (const d of dots) {
+    d.rx = random(-1, 1);
+    d.ry = random(-1, 1);
+  }
+  needPaint = true;
+}
+
+function movePointer(x, y) {
+  pointer = {x, y};
+  currentDay = null;
+  for (const d of dots) {
+    if (Math.abs(x - d.x) < 11.92 && Math.abs(y - d.y) < 13.68) {
+      currentDay = d;
+      break;
+    }
+  }
+  if (mode === 2 && currentDay && millis() - lastWave > 135) {
+    waves.push({x, y, radius: 0});
+    lastWave = millis();
+  }
+  needPaint = true;
+}
+
+function clearPointer() {
+  if (!frozen) {
+    pointer = null;
+    currentDay = null;
+    needPaint = true;
+  }
+}
+
+function draw() {
+  const now = millis();
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  if (!needPaint || frozen) return;
+  needPaint = false;
+  for (const w of waves) w.radius += waveSpeed * dt;
+  waves = waves.filter(w => w.radius < 320);
+  if (waves.length) needPaint = true;
+
+  background(255);
+  push();
+  scale(width / 595.28, height / 841.89);
+
+  // 第一遍画外圆，第二遍画圆心。即使外圆散开，日期仍留在原位。
+  for (const d of dots) {
+    updateDot(d);
+    const [pale, dark] = palette[d.m];
+    if (d.alpha === 0) {
+      noFill();
+      stroke(dark);
+      strokeWeight(1.474);
+    } else {
+      noStroke();
+      fill(d.alpha === 92 ? dark : pale);
+    }
+    drawingContext.globalAlpha = d.light * (d.alpha || 100) / 100;
+    const diameter = 2 * d.r * d.size;  // ellipse 用直径，SVG 里 r 是半径
+    ellipse(d.x + d.dx, d.y + d.dy, diameter, diameter);
+  }
+  noStroke();
+  for (const d of dots) {
+    const [, dark, gold] = palette[d.m];
+    if (d.inner > 0) {
+      fill(d.alpha === 92 ? gold : dark);
+      drawingContext.globalAlpha = 0.95 * d.light;
+      const diameter = 2 * d.inner * Math.min(1, d.size);
+      ellipse(d.x, d.y, diameter, diameter);
+    } else if (d.core > 0.003) {
+      fill(dark);
+      drawingContext.globalAlpha = d.core * 0.76;
+      ellipse(d.x, d.y, 5.5, 5.5);
+    }
+  }
+  drawingContext.globalAlpha = 1;
+  drawTypeAndLegend(drawingContext);
+  pop();
+}
+
+function updateDot(d) {
+  let dx = 0, dy = 0, size = 1, light = 1, core = 0;
+  if (mode === 1 && pointer) {
+    // 1 错位。离鼠标越近，偏移越大。超过影响半径后权重归零。
+    const distance = Math.hypot(pointer.x - d.x, pointer.y - d.y);
+    const weight = Math.max(0, 1 - distance / reach);
+    dx = d.rx * drift * weight;
+    dy = d.ry * drift * weight;
+    core = weight;
+  } else if (mode === 2) {
+    // 2 涟漪。一圈波峰经过某一天时，它先变大，随后缩小并复原。
+    let pulse = 0;
+    for (const w of waves) {
+      const gap = Math.hypot(d.x - w.x, d.y - w.y) - w.radius;
+      if (Math.abs(gap) < 48) {
+        pulse += Math.cos(gap / 12) * (1 - Math.abs(gap) / 48) * (1 - w.radius / 320);
+      }
+    }
+    size = Math.max(0.53, Math.min(1.42, 1 + pulse * 0.55));
+    core = Math.min(1, Math.max(0, pulse));
+  } else if (mode === 3 && currentDay) {
+    // 3 月份。只要找到鼠标所在日期，就能用月份相等判断整月的点。
+    if (d.m !== currentDay.m) {
+      light = 0.17;
+      size = 0.66;
+    } else if (d === currentDay) {
+      size = 1.19;
+      core = 1;
+    }
+  }
+  const ease = mode === 0 ? 1 : 0.28;
+  d.dx = approach(d.dx, dx, ease);
+  d.dy = approach(d.dy, dy, ease);
+  d.light = approach(d.light, light, ease);
+  d.size = approach(d.size, size, ease);
+  d.core = approach(d.core, core, ease);
+}
+
+function approach(value, target, ease) {
+  if (Math.abs(value - target) < 0.001 || ease === 1) return target;
+  needPaint = true;
+  return value + (target - value) * ease;
+}
+
+function selectMode(number) {
+  mode = number;
+  frozen = false;
+  waves = [];
+  lastWave = -1000;
+  if (pointer) movePointer(pointer.x, pointer.y);
+  needPaint = true;
+}
+
+function keyPressed() {
+  if (['0','1','2','3'].includes(key)) selectMode(Number(key));
+  if (key === 'r' || key === 'R') {
+    selectMode(1);
+    actRandomSeed++;
+    setDirections();
+  }
+  if (key === ' ') {
+    frozen = !frozen;
+    if (!frozen) clearPointer();
+    return false;
+  }
+  if (key === 's' || key === 'S') saveCanvas('Calendar-2027-' + mode, 'png');
+}
+
+// 固定的印刷层。用 Canvas 2D 画出标题轮廓，避免不同电脑替换字体。
+function drawTypeAndLegend(ctx) {
+  ctx.save();
+  ctx.fillStyle = '#3B3A54';
+  ctx.font = '7.937px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  for (let i = 0; i < 21; i++) ctx.fillText(weekday[i % 7], columnX[i], 119.055);
+  lettering(ctx, '2027', 42.2427, 700.1006, 84.0583, 1.2666, -0.79, '#4C4A49');
+  lettering(ctx, 'YEAR CALENDAR', 342.9492, 663.2656, 39.6782, 0.5944, 1.68, 'rgba(23,23,23,0.4)');
+  ctx.textAlign = 'left';
+  ctx.font = 'bold 6.9413px Arial, sans-serif';
+  for (let m = 0; m < 12; m++) {
+    const x = (m < 6 ? 348.92 : 348.58) + (m % 6) * 34.976;
+    const y = m < 6 ? 683.79 : 700.74;
+    for (let k = 0; k < 2; k++) {
+      ctx.fillStyle = palette[m][k];
+      ctx.globalAlpha = k === 0 ? 0.28 : 0.95;
+      ctx.beginPath();
+      ctx.arc(x, y, k === 0 ? 5.97 : 3.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#1B1932';
+    ctx.fillText(months[m], x + 9.36, y + 2.61);
+  }
+  ctx.restore();
+}
+
+function lettering(ctx, word, x, y, size, stretch, spacing, ink) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(stretch * size / 1000, -size / 1000);
+  ctx.fillStyle = ink;
+  for (const ch of word) {
+    if (titlePaths[ch]) ctx.fill(titlePaths[ch]);
+    ctx.translate(outlines[ch][0] + spacing * 1000 / size, 0);
+  }
+  ctx.restore();
+}
+
+// 以下为原稿数据。每一行数组代表一个月，顺序从 1 月到 12 月。
+// 浅色、深色、金色分别用于普通外圆、深色标记和亮色圆心。
+const palette = [
+  ["#D94C46","#9E2433","#FFD778"],
+  ["#E96550","#C2342A","#FFDFA2"],
+  ["#E9B55C","#A76A26","#FFF0B8"],
+  ["#E8A15D","#B2482E","#FFE3A0"],
+  ["#E88464","#B62C33","#FFE398"],
+  ["#F0BB58","#996522","#FFEEBA"],
+  ["#EB9C41","#B46420","#FFF0C0"],
+  ["#EDC969","#99701E","#FFF2C3"],
+  ["#EAA066","#B34B29","#FFDA92"],
+  ["#D66253","#A32531","#FFD587"],
+  ["#CE625C","#802938","#F7C26D"],
+  ["#E8AA5E","#9C552C","#FFE6A6"]
+];
+
+// [外圆半径, 不透明度百分比, 可选的内圆半径]，0 代表月初的空心圈。
+const monthDots = [
+  // 1 月
+  [
+    [11.25,0], [4.76,52], [11.25,29], [4.76,33], [7.85,50], [4.76,43], [7.85,46],
+    [4.76,41], [11.25,27], [11.25,35], [11.25,25], [9.35,32], [7.85,38], [11.25,24],
+    [11.25,34], [11.25,23], [11.25,25,6.08], [11.25,92,6.08], [11.25,92,7.32], [11.25,92,6.08], [11.25,92,6.08],
+    [11.25,34,6.08], [11.25,27,6.08], [7.85,40], [11.25,27], [4.76,49], [6.18,45], [6.18,39],
+    [11.25,92,6.08], [11.25,36,6.08], [11.25,25,6.08]
+  ],
+  // 2 月
+  [
+    [11.25,0], [11.25,34], [11.25,34], [11.25,25], [4.76,44], [6.18,37], [11.25,24,6.08],
+    [11.25,26,4.95], [11.25,92,7.32], [11.25,92,7.32], [11.25,92,6.08], [11.25,23,4.95], [11.25,31,4.95], [9.35,43],
+    [11.25,34], [9.35,48], [7.85,34], [11.25,92,3.94], [11.25,92,4.95], [11.25,26,8.44], [11.25,36,4.95],
+    [11.25,34,6.08], [6.18,39], [11.25,30], [11.25,24], [6.18,31], [4.76,41], [11.25,32]
+  ],
+  // 3 月
+  [
+    [11.25,0], [11.25,32], [11.25,25], [4.76,33], [11.25,27], [11.25,29], [6.18,31],
+    [11.25,27], [11.25,32], [7.85,48], [11.25,25], [7.85,32], [11.25,36,4.95], [11.25,32,3.94],
+    [7.85,48], [11.25,27], [11.25,31], [11.25,31], [11.25,31], [11.25,24], [7.85,31],
+    [6.18,48], [11.25,34], [9.35,49], [11.25,25], [7.85,47], [11.25,33], [11.25,38,7.32],
+    [11.25,29,8.44], [11.25,39,4.95], [11.25,92,7.32]
+  ],
+  // 4 月
+  [
+    [11.25,0], [11.25,28,6.08], [11.25,35,6.08], [11.25,34,4.95], [11.25,35,3.94], [11.25,30,7.32], [11.25,26],
+    [7.85,49], [11.25,31], [11.25,34], [11.25,30], [9.35,33], [11.25,27], [4.76,40],
+    [7.85,52], [11.25,30,3.94], [11.25,34,6.08], [11.25,37,6.08], [11.25,32,4.95], [11.25,36,6.08], [11.25,33,6.08],
+    [11.25,31,3.94], [11.25,92,4.95], [11.25,24,4.95], [11.25,30,6.08], [11.25,24,6.08], [11.25,37,6.08], [11.25,35,7.32],
+    [11.25,38,4.95], [11.25,32,4.95]
+  ],
+  // 5 月
+  [
+    [11.25,0], [11.25,34], [9.35,32], [7.85,46], [11.25,28], [11.25,36,7.32], [11.25,92,7.32],
+    [11.25,28,4.95], [7.85,40], [11.25,33], [11.25,39,3.94], [9.35,37], [9.35,49], [7.85,51],
+    [7.85,37], [9.35,42], [11.25,24,4.95], [11.25,33], [11.25,31,7.32], [11.25,22,4.95], [11.25,24,4.95],
+    [11.25,29,7.32], [9.35,49], [11.25,38,4.95], [11.25,24,6.08], [11.25,92,6.08], [11.25,92,7.32], [11.25,92,4.95],
+    [11.25,92,7.32], [11.25,92,3.94], [11.25,28]
+  ],
+  // 6 月
+  [
+    [11.25,0], [9.35,46], [11.25,35], [11.25,30], [4.76,41], [11.25,27], [11.25,34],
+    [11.25,26,4.95], [11.25,36,6.08], [11.25,34], [11.25,39,4.95], [11.25,39,6.08], [11.25,34], [11.25,26,4.95],
+    [11.25,38,4.95], [11.25,32,7.32], [11.25,92,8.44], [11.25,92,4.95], [11.25,92,6.08], [11.25,29], [11.25,27,4.95],
+    [11.25,25,4.95], [11.25,36,4.95], [11.25,31,4.95], [11.25,29,3.94], [11.25,92,4.95], [11.25,92,3.94], [11.25,31],
+    [11.25,30,4.95], [11.25,38,6.08]
+  ],
+  // 7 月
+  [
+    [11.25,0], [11.25,31], [11.25,28], [11.25,25], [7.85,36], [4.76,36], [11.25,30],
+    [11.25,29], [9.35,47], [11.25,28], [11.25,27,4.95], [6.18,39], [7.85,38], [11.25,27,6.08],
+    [11.25,92,4.95], [11.25,23,7.32], [11.25,92,7.32], [11.25,92,6.08], [11.25,92,6.08], [11.25,92,6.08], [11.25,24,7.32],
+    [11.25,39,8.44], [11.25,31], [11.25,32,4.95], [4.76,37], [4.76,35], [4.76,33], [11.25,33],
+    [7.85,39], [7.85,33], [7.85,32]
+  ],
+  // 8 月
+  [
+    [11.25,0], [11.25,24], [9.35,36], [4.76,51], [11.25,26], [11.25,28,4.95], [11.25,31,3.94],
+    [11.25,92,4.95], [11.25,92,4.95], [11.25,92,7.32], [11.25,92,7.32], [11.25,92,7.32], [11.25,34,7.32], [7.85,46],
+    [6.18,44], [7.85,48], [9.35,40], [11.25,30], [11.25,31], [9.35,47], [11.25,28],
+    [11.25,33,4.95], [4.76,46], [6.18,37], [4.76,44], [11.25,23], [9.35,31], [6.18,43],
+    [11.25,25], [11.25,35,3.94], [11.25,25,7.32]
+  ],
+  // 9 月
+  [
+    [11.25,0], [11.25,92,6.08], [11.25,92,7.32], [11.25,92,7.32], [6.18,39], [9.35,38], [9.35,34],
+    [11.25,29,6.08], [11.25,31,7.32], [11.25,24,6.08], [11.25,35,8.44], [11.25,92,8.44], [11.25,34,7.32], [11.25,29,8.44],
+    [11.25,38,7.32], [11.25,28], [6.18,43], [11.25,32], [6.18,48], [11.25,36,6.08], [11.25,35,6.08],
+    [11.25,37,4.95], [11.25,22,7.32], [11.25,27,4.95], [11.25,27,4.95], [11.25,23], [9.35,42], [9.35,38],
+    [11.25,36,3.94], [11.25,38,6.08]
+  ],
+  // 10 月
+  [
+    [11.25,0], [11.25,92,6.08], [11.25,92,6.08], [11.25,92,7.32], [11.25,92,7.32], [11.25,34,7.32], [11.25,26,6.08],
+    [11.25,34,4.95], [4.76,41], [11.25,25], [11.25,33,6.08], [7.85,52], [11.25,92,6.08], [11.25,24,4.95],
+    [11.25,30,4.95], [9.35,34], [11.25,32], [11.25,31], [4.76,37], [11.25,27], [11.25,34,4.95],
+    [7.85,52], [7.85,40], [11.25,29], [6.18,37], [11.25,92,4.95], [11.25,23,7.32], [11.25,23,6.08],
+    [11.25,27,4.95], [11.25,25,8.44], [11.25,24,7.32]
+  ],
+  // 11 月
+  [
+    [11.25,0], [11.25,92,8.44], [11.25,92,7.32], [11.25,92,4.95], [11.25,39,3.94], [11.25,32], [4.76,48],
+    [4.76,49], [11.25,32], [11.25,30,7.32], [11.25,30,4.95], [7.85,40], [11.25,35], [11.25,92,3.94],
+    [11.25,92,7.32], [11.25,29], [11.25,92,6.08], [11.25,24,4.95], [11.25,31,7.32], [11.25,92,6.08], [11.25,31,6.08],
+    [11.25,34,6.08], [11.25,92,7.32], [11.25,92,6.08], [11.25,92,7.32], [9.35,37], [9.35,46], [11.25,92,7.32],
+    [11.25,92,4.95], [11.25,92,6.08]
+  ],
+  // 12 月
+  [
+    [11.25,0], [11.25,92,8.44], [11.25,92,7.32], [11.25,29,7.32], [11.25,29,7.32], [11.25,92,3.94], [9.35,35],
+    [6.18,35], [9.35,46], [4.76,41], [11.25,31,6.08], [11.25,32,4.95], [11.25,37,4.95], [11.25,24],
+    [11.25,92,7.32], [7.85,40], [11.25,32], [11.25,30], [4.76,45], [11.25,92,6.08], [11.25,92,8.44],
+    [11.25,28,6.08], [11.25,22,4.95], [11.25,25,6.08], [11.25,24], [7.85,50], [7.85,45], [6.18,41],
+    [11.25,33], [11.25,24], [11.25,32]
+  ]
+];
+
+// 原稿的列与行坐标，单位与 SVG 一致。
+const columnX = [59.24,83.08,106.92,130.76,154.6,178.44,202.28,226.12,249.96,273.8,297.64,321.48,345.32,369.16,393,416.83,440.67,464.51,488.35,512.19,536.03];
+const rowY = [138.9,166.25,193.61,220.96,248.31,275.67,303.02,330.38,357.73,385.09,412.44,439.8,467.15,494.5,521.86,549.21,576.57,603.92];
+
+// 仅保留原稿标题实际用到的字形轮廓，不依赖本机安装字体。
+const outlines = {
+  "0": [795,"M398,-76C285,-76 198,-37 138,42C80,118 51,224 51,361C51,495 81,601 141,678C202,757 288,796 399,796C509,796 594,757 655,679C714,603 744,498 744,364C744,227 715,120 656,43C596,-36 510,-76 398,-76M398,57C456,57 501,81 533,129C568,181 585,259 585,362C585,465 568,541 534,592C502,639 457,663 398,663C339,663 293,639 261,592C226,541 209,464 209,362C209,259 226,181 261,129C293,81 339,57 398,57z"],
+  "2": [669,"M317,317C365,363 400,403 422,437C446,474 458,511 458,547C458,582 447,611 424,632C401,653 371,663 336,663C292,663 256,648 229,619C203,591 189,555 188,511l-150,0C39,604 73,677 142,730C199,774 265,796 339,796C422,796 490,772 541,724C589,679 613,623 613,558C616,467 567,374 466,279l-222,-212l376,0l0,-127l-504,0C91,-60 73,-54 60,-41C49,-30 43,-15 43,4C43,39 62,75 101,111z"],
+  "7": [600,"M420,649l-410,0l0,131l502,0C533,780 550,773 565,759C580,745 587,728 587,708C587,696 583,681 575,662l-313,-722l-161,0z"],
+  "Y": [547,"M274,322l205,352l50,0l-232,-394l0,-280l-47,0l0,280l-232,394l50,0l205,-352z"],
+  "E": [538,"M88,674l394,0l0,-42l-347,0l0,-264l325,0l0,-42l-325,0l0,-285l353,0l0,-41l-400,0z"],
+  "A": [607,"M146,199l-73,-199l-48,0l256,674l45,0l256,-674l-48,0l-73,199M352,482l-48,142l-2,0l-49,-144l-91,-241l283,0z"],
+  "R": [584,"M538,480C538,426 523,383 492,350C461,317 419,296 367,287l175,-287l-52,0l-172,283l-2,0l-181,0l0,-283l-47,0l0,674l235,0C357,674 387,669 414,660C441,651 463,638 482,621C500,604 514,583 524,559C533,535 538,509 538,480M491,480C491,527 477,565 449,592C420,619 378,632 323,632l-188,0l0,-307l181,0C371,325 414,339 445,366C476,393 491,431 491,480z"],
+  " ": [280,""],
+  "C": [563,"M365,639C280,639 215,613 168,562C121,511 97,436 97,337C97,289 103,246 116,209C128,172 145,140 168,115C191,89 218,70 251,57C283,44 319,37 359,37C391,37 420,41 445,48C470,55 492,63 511,72l12,-40C512,26 500,21 489,16C477,11 465,7 452,4C439,1 425,-2 410,-3C395,-5 378,-6 359,-6C306,-6 261,2 222,19C183,35 151,58 126,88C100,118 81,154 69,196C56,238 50,285 50,337C50,389 57,436 71,479C84,521 104,557 131,588C157,618 190,641 229,658C268,674 314,682 365,682C396,682 425,679 451,672C476,665 498,656 517,647l-11,-39C487,617 465,624 442,630C418,636 392,639 365,639z"],
+  "L": [504,"M88,674l47,0l0,-631l335,0l0,-43l-382,0z"],
+  "N": [656,"M467,158C479,139 490,122 500,106C510,90 519,75 526,62l2,0C525,81 524,101 523,122C522,143 521,165 521,189l0,485l47,0l0,-674l-50,0l-329,516C177,535 166,552 156,568C146,584 137,599 130,612l-2,0C131,593 133,573 134,552C135,531 135,509 135,485l0,-485l-47,0l0,674l50,0z"],
+  "D": [638,"M588,338C588,227 560,143 503,86C446,29 363,0 253,0l-165,0l0,674l165,0C363,674 446,646 503,589C560,532 588,448 588,338M541,338C541,441 516,516 466,562C416,608 345,631 253,631l-118,0l0,-588l118,0C299,43 340,49 376,60C411,71 441,89 466,113C491,137 509,168 522,205C535,242 541,287 541,338z"]
+};
+</script>
+<script>
+const get = s => document.querySelector(s);
+const buttons = [...document.querySelectorAll('nav button')];
+const notes = [
+ '每行三周，从周日读到周六。空心圆是每月 1 日，底部图例对应十二个月。',
+ '划过点阵，外圆散开，圆心留在原位。按 R 换一组随机方向。',
+ '划过点阵，波纹会从指尖向外扩散。沿对角线慢慢移动，观察波纹相遇。',
+ '划过任意一天，同月的点会一起亮起。移出点阵，全年重新浮现。'
+];
+let previous = '';
+function sync(){
+  const state = [mode,frozen,currentDay?.index].join('/');
+  if(state === previous) return;
+  previous = state;
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode)));
+  get('#desc').textContent=notes[mode];
+  get('#pause').textContent=frozen?'继续':'定格';
+  get('#pause').setAttribute('aria-pressed', String(frozen));
+  const d=currentDay;
+  get('#date').textContent=d?d.m+1+' 月 '+d.day+' 日  周'+'日一二三四五六'[d.week]:'2027 年';
+  get('#count').textContent=d?String(d.index+1).padStart(3,'0')+' / 365':'365 DAYS';
+  get('#bar i').style.width=d?(d.index+1)/365*100+'%':'0%';
+  if(d)get('#bar i').style.background=palette[d.m][1];
+}
+function send(k){key=k;keyPressed();if(!frozen)draw();sync()}
+buttons.forEach(b=>b.onclick=()=>send(b.dataset.mode));
+get('#pause').onclick=()=>send(' ');
+get('#save').onclick=()=>send('s');
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target.tagName==='TEXTAREA'||e.repeat)return;
+  if(['0','1','2','3','r','R','s','S',' '].includes(e.key)){
+    e.preventDefault();send(e.key);
+  }
+});
+get('#copy').onclick=async()=>{
+  const source=get('#sketch').textContent.trim();
+  const area=get('textarea');
+  let done=false;
+  try{await navigator.clipboard.writeText(source);done=true}catch{
+    area.hidden=false;area.value=source;area.focus();area.select();
+    try{done=document.execCommand('copy')}catch{}
+    area.hidden=done;
+  }
+  get('#copy').textContent=done?'已复制，粘贴到 sketch.js':'已选中代码，请手动复制';
+  setTimeout(()=>get('#copy').textContent='复制 p5.js 代码',2600);
+};
+setup();draw();sync();
+let lastFrame=0;
+function tick(t){
+  if(t-lastFrame>=interval-1){draw();sync();lastFrame=t}
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</html>
